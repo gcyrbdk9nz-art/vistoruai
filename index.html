@@ -151,7 +151,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
     <div class="row">
       <label class="btn" for="impArq">Importar lista de imóveis<input id="impArq" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
     </div>
-    <p class="note">Planilha Excel (.xlsx) ou .csv com uma linha por imóvel. Colunas: <b>Código</b> e <b>Nome do imóvel</b> (pelo menos uma das duas); opcionais: Endereço, Bairro, Cidade, UF, Observação, Latitude, Longitude. <button type="button" class="link" id="modelo">Baixar modelo</button></p>
+    <p class="note">Planilha Excel (.xlsx) ou .csv com uma coluna <b>Nome do imóvel</b>, um imóvel por linha. Endereço e localização vêm das fotos. <button type="button" class="link" id="modelo">Baixar modelo</button></p>
     <div id="impMsg" class="alert" hidden></div>
   </section>
 
@@ -677,10 +677,7 @@ function xlsxSimples(nome,linhas,larg){const NS='xmlns="http://schemas.openxmlfo
     ["xl/styles.xml",R+`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ["xl/worksheets/sheet1.xml",R+`<worksheet ${NS}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`]
   ].map(([name,t])=>({name,data:enc.encode(t)})))}
-$("modelo").onclick=()=>salvarArquivo("Modelo-imoveis-VistorUAI.xlsx",xlsxSimples("Imoveis",[
-  ["Código","Nome do imóvel","Endereço","Bairro","Cidade","UF","Observação","Latitude","Longitude"],
-  ["IMV-001","Terreno Bairro Ferroviários","Rua Exemplo, 100","Ferroviários","Ipatinga","MG","Exemplo: apague esta linha","",""],
-  ["IMV-002","Casa Rua das Flores","Rua das Flores, 25","Centro","Ipatinga","MG","Exemplo: apague esta linha (latitude e longitude são opcionais)","-19.468700","-42.536200"]],[12,34,30,18,16,6,32,12,12]));
+$("modelo").onclick=()=>salvarArquivo("Modelo-imoveis-VistorUAI.xlsx",xlsxSimples("Imoveis",[["Nome do imóvel"],["Terreno Bairro Ferroviários"],["Casa Rua das Flores"]],[40]));
 
 /* ---------- Instalação ---------- */
 (function(){const inst=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if(inst||lsGet("installOk"))return;
