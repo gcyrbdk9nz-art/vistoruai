@@ -90,6 +90,14 @@ select option{background:var(--paper-solid)}
 .thumbs button{padding:0;min-height:0;border-radius:12px;overflow:hidden;aspect-ratio:1;border:1px solid var(--line);background:#000}
 .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
 .thumbs .pend{position:absolute;right:4px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--warn);border:2px solid #000}
+.combo{position:relative}
+.combo input{scroll-margin-top:12px}
+.combo ul{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:25;list-style:none;margin:0;padding:6px;max-height:320px;overflow:auto;background:var(--paper-solid);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.combo li{padding:10px;border-radius:10px;cursor:pointer;display:flex;flex-direction:column;gap:1px}
+.combo li b{font-weight:700}
+.combo li span{color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
+.combo li[aria-selected="true"],.combo li:hover{background:var(--accent-soft)}
+.combo li.vazio{color:var(--muted);cursor:default;background:none}
 .empty-state{color:var(--muted);text-align:center;padding:18px 8px;border:1px dashed var(--line);border-radius:16px}
 details{font-size:.9rem;color:var(--muted);padding:0 4px}
 details summary{cursor:pointer;color:var(--ink);font-weight:600}
@@ -131,13 +139,20 @@ dialog form{display:flex;flex-direction:column;gap:12px}
   <section class="card" id="cardImovel">
     <h2><span class="step">1</span> Imóvel</h2>
     <div id="sugestao" class="alert ok sug" hidden><span id="sugTxt"></span><button type="button" id="sugBtn">Usar</button></div>
-    <div class="f"><label for="selImovel">Imóvel vistoriado</label>
-      <select id="selImovel"><option value="">Selecione…</option></select></div>
+    <div class="f"><label for="buscaImv">Imóvel vistoriado <span id="nImv" style="text-transform:none;letter-spacing:0;font-weight:600"></span></label>
+      <div class="combo"><input id="buscaImv" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="listaImv" placeholder="Busque por nome, código ou endereço" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        <ul id="listaImv" role="listbox" hidden></ul></div>
+      <select id="selImovel" hidden aria-hidden="true" tabindex="-1"><option value="">Selecione…</option></select></div>
     <div class="imv-box" id="imvBox" hidden><b id="imvNome"></b><span id="imvInfo"></span></div>
     <div class="row">
       <button type="button" id="novoImovel">+ Novo imóvel</button>
       <button type="button" id="editImovel" disabled>Editar</button>
     </div>
+    <div class="row">
+      <label class="btn" for="impArq">Importar lista de imóveis<input id="impArq" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
+    </div>
+    <p class="note">Planilha Excel (.xlsx) ou .csv com uma linha por imóvel. Colunas: <b>Código</b> e <b>Nome do imóvel</b> (pelo menos uma das duas); opcionais: Endereço, Bairro, Cidade, UF, Observação, Latitude, Longitude. <button type="button" class="link" id="modelo">Baixar modelo</button></p>
+    <div id="impMsg" class="alert" hidden></div>
   </section>
 
   <section class="card" id="cardFoto">
@@ -276,6 +291,7 @@ function sugerir(){const b=GPS.fresco(),box=$("sugestao");if(!b){box.hidden=true
   if(!melhor||melhor.i.id===$("selImovel").value){box.hidden=true;return}
   $("sugTxt").textContent=`Você está a ~${Math.round(melhor.d)} m de ${rotulo(melhor.i)}.`;box.dataset.id=melhor.i.id;box.hidden=false}
 $("sugBtn").onclick=()=>{selecionar($("sugestao").dataset.id);$("sugestao").hidden=true};
+/* (selecionar está mais abaixo) */
 
 /* ---------- Endereço (OpenStreetMap / Nominatim: recebe só lat/lon) ---------- */
 const geoCache=new Map();let geoFila=Promise.resolve(),geoUlt=0;
@@ -437,15 +453,34 @@ function preencherSelects(){const s=$("selImovel"),v=s.value,fl=$("filtro"),fv=f
   const com=imoveis.filter(i=>fotos.some(f=>f.imovelId===i.id));
   fl.innerHTML='<option value="">Todos os imóveis</option>'+com.map(i=>`<option value="${esc(i.id)}">${esc(rotulo(i))}</option>`).join("");
   fl.value=com.some(i=>i.id===fv)?fv:""}
-function selecionar(id){$("selImovel").value=id||"";lsSet("imovel",id||"");imovelUI()}
-function imovelUI(){const im=atual(),ok=!!im;
+function selecionar(id){$("selImovel").value=id||"";lsSet("imovel",id||"");const im=atual();$("buscaImv").value=im?rotulo(im):"";imovelUI();if(im)GPS.ligar(60000)}
+function imovelUI(){const im=atual(),ok=!!im;$("nImv").textContent=imoveis.length?`(${imoveis.length} cadastrado${imoveis.length===1?"":"s"})`:"";if(document.activeElement!==$("buscaImv"))$("buscaImv").value=im?rotulo(im):"";
   for(const id of ["camBtn","galBtn","fab"])$(id).classList.toggle("off",!ok);
   $("editImovel").disabled=!ok;$("imvBox").hidden=!ok;
   $("fotoHint").textContent=ok?`As fotos vão para ${rotulo(im)}.`:"Escolha o imóvel primeiro. Cada foto recebe, gravados na própria imagem, o endereço, as coordenadas, a data e a hora.";
   if(ok){$("imvNome").textContent=rotulo(im);const n=fotos.filter(f=>f.imovelId===im.id).length;
     $("imvInfo").textContent=[im.endereco||"Endereço vem da 1ª foto",`${n} foto${n===1?"":"s"}`].join(" · ")}
   sugerir()}
-$("selImovel").onchange=()=>{selecionar($("selImovel").value);if(atual())GPS.ligar(60000)};
+/* Busca do imóvel: digita parte do nome, código, endereço ou cidade */
+const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+let achados=[],cursor=-1;
+function listarImv(){const q=norm($("buscaImv").value).split(/\s+/).filter(Boolean),ul=$("listaImv");const im=atual();
+  const termos=(im&&$("buscaImv").value===rotulo(im))?[]:q;
+  achados=imoveis.filter(i=>{const t=norm([i.codigo,i.nome,i.endereco,i.obs].join(" "));return termos.every(w=>t.includes(w))});
+  const mostra=achados.slice(0,60);cursor=-1;
+  ul.innerHTML=mostra.length?mostra.map((i,k)=>`<li role="option" id="op${k}" data-id="${esc(i.id)}" aria-selected="false"><b>${esc(rotulo(i))}</b>${i.endereco?`<span>${esc(i.endereco)}</span>`:""}</li>`).join("")+(achados.length>60?`<li class="vazio">+ ${achados.length-60} imóveis. Digite mais para filtrar.</li>`:"")
+    :`<li class="vazio">${imoveis.length?"Nenhum imóvel encontrado.":"Nenhum imóvel cadastrado. Importe a lista ou toque em + Novo imóvel."}</li>`;
+  ul.hidden=false;$("buscaImv").setAttribute("aria-expanded","true")}
+function fecharLista(){$("listaImv").hidden=true;$("buscaImv").setAttribute("aria-expanded","false")}
+$("buscaImv").addEventListener("focus",()=>{$("buscaImv").select();listarImv();setTimeout(()=>$("buscaImv").scrollIntoView({block:"start",behavior:"smooth"}),50)});
+$("buscaImv").addEventListener("input",listarImv);
+$("buscaImv").addEventListener("keydown",e=>{const lis=[...$("listaImv").querySelectorAll("li[data-id]")];
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!lis.length)return;cursor=(cursor+(e.key==="ArrowDown"?1:-1)+lis.length)%lis.length;
+    lis.forEach((l,k)=>l.setAttribute("aria-selected",String(k===cursor)));lis[cursor].scrollIntoView({block:"nearest"});$("buscaImv").setAttribute("aria-activedescendant",lis[cursor].id)}
+  else if(e.key==="Enter"){e.preventDefault();const l=lis[cursor>=0?cursor:0];if(l){selecionar(l.dataset.id);fecharLista();$("buscaImv").blur()}}
+  else if(e.key==="Escape"){fecharLista()}});
+$("listaImv").addEventListener("pointerdown",e=>{const l=e.target.closest("li[data-id]");if(!l)return;e.preventDefault();selecionar(l.dataset.id);fecharLista();$("buscaImv").blur()});
+$("buscaImv").addEventListener("blur",()=>setTimeout(()=>{fecharLista();const im=atual();$("buscaImv").value=im?rotulo(im):""},150));
 let editando=null;
 function abrirImovel(im){editando=im||null;$("dlgImovelT").textContent=im?"Editar imóvel":"Novo imóvel";
   $("iCod").value=im?.codigo||"";$("iNome").value=im?.nome||"";$("iEnd").value=im?.endereco||"";$("iObs").value=im?.obs||"";
@@ -573,13 +608,87 @@ $("zip").onclick=async()=>{$("dlMsg").hidden=true;const l=visiveis(),b=$("zip"),
   catch(e){console.error(e);showDl("Não consegui gerar o .zip. Com muitas fotos, filtre por imóvel e baixe em partes.",true)}
   finally{b.textContent=old;b.disabled=false}};
 
+/* ---------- Importar lista de imóveis (.xlsx ou .csv, lido no próprio celular) ---------- */
+async function unzipArq(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error("zip");
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const ents={};const dec=new TextDecoder();
+  for(let i=0;i<n;i++){const met=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    ents[dec.decode(u.subarray(p+46,p+46+nl))]={met,csz,off};p+=46+nl+xl+cl}
+  return{nomes:Object.keys(ents),async ler(nome){const x=ents[nome];if(!x)return null;const lnl=dv.getUint16(x.off+26,true),lxl=dv.getUint16(x.off+28,true);
+    const dados=u.subarray(x.off+30+lnl+lxl,x.off+30+lnl+lxl+x.csz);if(x.met===0)return dec.decode(dados);
+    if(x.met!==8)throw new Error("compressão");if(typeof DecompressionStream==="undefined")throw new Error("Este navegador não abre .xlsx. Salve como .csv.");
+    const st=new Blob([dados]).stream().pipeThrough(new DecompressionStream("deflate-raw"));return await new Response(st).text()}}}
+const xml=t=>new DOMParser().parseFromString(t,"application/xml");
+const colIdx=r=>{let n=0;for(const ch of r.replace(/\d+$/,""))n=n*26+ch.charCodeAt(0)-64;return n-1};
+async function lerXlsx(buf){const z=await unzipArq(buf);
+  let alvo="xl/worksheets/sheet1.xml";
+  try{const wb=xml(await z.ler("xl/workbook.xml")),rels=xml(await z.ler("xl/_rels/workbook.xml.rels"));const sh=wb.getElementsByTagName("sheet")[0];
+    const rid=sh&&(sh.getAttribute("r:id")||sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id"));
+    for(const r of rels.getElementsByTagName("Relationship"))if(r.getAttribute("Id")===rid){let t=r.getAttribute("Target");t=t.startsWith("/")?t.slice(1):"xl/"+t;if(z.nomes.includes(t))alvo=t}}catch(e){}
+  const ss=[];const sst=await z.ler("xl/sharedStrings.xml");if(sst)for(const si of xml(sst).getElementsByTagName("si"))ss.push([...si.getElementsByTagName("t")].map(t=>t.textContent).join(""));
+  const sheet=await z.ler(alvo);if(!sheet)throw new Error("Planilha vazia");const rows=[];
+  for(const row of xml(sheet).getElementsByTagName("row")){const linha=[];
+    for(const c of row.getElementsByTagName("c")){const t=c.getAttribute("t"),v=c.getElementsByTagName("v")[0];let val="";
+      if(t==="s")val=ss[+(v&&v.textContent)]??"";else if(t==="inlineStr")val=[...c.getElementsByTagName("t")].map(x=>x.textContent).join("");else val=v?v.textContent:"";
+      linha[c.getAttribute("r")?colIdx(c.getAttribute("r")):linha.length]=val}
+    rows.push([...linha].map(x=>x??""))}
+  return rows}
+function lerCsv(txt){txt=txt.replace(/^\uFEFF/,"");const l1=txt.split(/\r?\n/)[0]||"";const sep=[";","\t",","].sort((a,b)=>l1.split(b).length-l1.split(a).length)[0];
+  const rows=[];let row=[],cel="",q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){cel+='"';i++}else q=false}else cel+=ch}
+    else if(ch==='"')q=true;else if(ch===sep){row.push(cel);cel=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&txt[i+1]==="\n")i++;row.push(cel);rows.push(row);row=[];cel=""}else cel+=ch}
+  if(cel||row.length){row.push(cel);rows.push(row)}return rows}
+const ALIAS={codigo:["codigo","cod","cod.","id","matricula","codigo do imovel","cod imovel","numero do imovel","n do imovel","registro"],
+  nome:["nome","nome do imovel","imovel","descricao","denominacao","nome/descricao","descricao do imovel","identificacao"],
+  endereco:["endereco","logradouro","rua","endereco completo","localizacao"],bairro:["bairro"],cidade:["cidade","municipio"],uf:["uf","estado"],
+  obs:["observacao","observacoes","obs","obs."],lat:["latitude","lat"],lon:["longitude","lon","lng","long"]};
+function mapear(cab){const m={};cab.forEach((h,i)=>{const n=norm(h).replace(/[º°ª]/g,"").replace(/\s+/g," ").trim();for(const k in ALIAS)if(m[k]==null&&ALIAS[k].includes(n))m[k]=i});return m}
+const numBR=v=>{const t=String(v||"").trim().replace(/\s/g,"");if(!t)return null;const n=+(t.includes(",")?t.replace(/\./g,"").replace(",","."):t);return isFinite(n)?n:null};
+async function importar(file){const msg=$("impMsg");msg.hidden=true;
+  try{let rows;
+    if(/\.csv$/i.test(file.name)||file.type==="text/csv"){const b=await file.arrayBuffer();let t=new TextDecoder("utf-8").decode(b);if(t.includes("\uFFFD"))t=new TextDecoder("windows-1252").decode(b);rows=lerCsv(t)}
+    else rows=await lerXlsx(await file.arrayBuffer());
+    rows=rows.filter(r=>r.some(c=>String(c).trim()));
+    let hi=-1,m=null;for(let i=0;i<Math.min(10,rows.length);i++){const mm=mapear(rows[i]);if(mm.codigo!=null||mm.nome!=null){hi=i;m=mm;break}}
+    if(hi<0)throw new Error("Não achei a linha de títulos. A planilha precisa de uma coluna “Código” ou “Nome do imóvel”.");
+    let novos=0,atual_=0,ign=0;const g=(r,k)=>m[k]!=null?String(r[m[k]]??"").trim():"";
+    const porCod=new Map(imoveis.filter(i=>i.codigo).map(i=>[norm(i.codigo),i])),porNome=new Map(imoveis.map(i=>[norm(i.nome),i]));
+    for(const r of rows.slice(hi+1)){let cod=g(r,"codigo"),nome=g(r,"nome");if(/^\d+\.0$/.test(cod))cod=cod.slice(0,-2);
+      if(!cod&&!nome){ign++;continue}if(/^exemplo: apague/i.test(g(r,"obs")))continue;if(!nome)nome=cod;
+      const cid=[g(r,"cidade"),g(r,"uf")].filter(Boolean).join("/");
+      const end=[g(r,"endereco"),g(r,"bairro"),cid].filter(Boolean).join(", ");
+      const lat=numBR(g(r,"lat")),lon=numBR(g(r,"lon"));
+      let im=(cod&&porCod.get(norm(cod)))||(!cod&&porNome.get(norm(nome)));
+      if(im){atual_++}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(norm(cod),im);porNome.set(norm(nome),im)}
+      im.codigo=cod;im.nome=nome;if(end)im.endereco=end;if(g(r,"obs"))im.obs=g(r,"obs");
+      if(lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat||lon)){im.lat=lat;im.lon=lon}
+      await DB.put("imoveis",im)}
+    await carregar();render();
+    msg.className="alert ok";msg.textContent=`Lista importada: ${novos} imóve${novos===1?"l novo":"is novos"}${atual_?`, ${atual_} atualizado${atual_===1?"":"s"}`:""}${ign?`, ${ign} linha${ign===1?"":"s"} sem código e sem nome ignorada${ign===1?"":"s"}`:""}. Agora é só buscar o imóvel no campo acima.`;msg.hidden=false;
+    toast("Lista de imóveis importada")}
+  catch(e){console.error(e);msg.className="alert err";msg.textContent=(e&&e.message&&!/^(zip|compressão)$/.test(e.message)?e.message:"Não consegui ler este arquivo.")+" Use .xlsx ou .csv, ou baixe o modelo.";msg.hidden=false}}
+$("impArq").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)importar(f)});
+function xlsxSimples(nome,linhas,larg){const NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"',R='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const rows=linhas.map((l,r)=>`<row r="${r+1}">${l.map((v,c)=>v===""?"":`<c r="${colL(c)}${r+1}" t="inlineStr"${r?"":' s="1"'}><is><t xml:space="preserve">${xesc(v)}</t></is></c>`).join("")}</row>`).join("");
+  return zip([["[Content_Types].xml",R+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ["_rels/.rels",R+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml",R+`<workbook ${NS}><sheets><sheet name="${xesc(nome)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels",R+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml",R+`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ["xl/worksheets/sheet1.xml",R+`<worksheet ${NS}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`]
+  ].map(([name,t])=>({name,data:enc.encode(t)})))}
+$("modelo").onclick=()=>salvarArquivo("Modelo-imoveis-VistorUAI.xlsx",xlsxSimples("Imoveis",[
+  ["Código","Nome do imóvel","Endereço","Bairro","Cidade","UF","Observação","Latitude","Longitude"],
+  ["IMV-001","Terreno Bairro Ferroviários","Rua Exemplo, 100","Ferroviários","Ipatinga","MG","Exemplo: apague esta linha","",""],
+  ["IMV-002","Casa Rua das Flores","Rua das Flores, 25","Centro","Ipatinga","MG","Exemplo: apague esta linha (latitude e longitude são opcionais)","-19.468700","-42.536200"]],[12,34,30,18,16,6,32,12,12]));
+
 /* ---------- Instalação ---------- */
 (function(){const inst=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if(inst||lsGet("installOk"))return;
   const ua=navigator.userAgent,ios=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),and=/android/i.test(ua);if(!ios&&!and)return;
   const p=ios?["Abra este link no <b>Safari</b>.","Toque em <b>Compartilhar</b> (quadrado com seta).","Toque em <b>Adicionar à Tela de Início</b>."]:["Abra no <b>Chrome</b>.","Toque no menu <b>⋮</b>.","Toque em <b>Instalar app</b>."];
   $("installSteps").innerHTML=p.map(x=>`<li>${x}</li>`).join("");$("install").hidden=false;$("installOk").onclick=()=>{lsSet("installOk","1");$("install").hidden=true}})();
 
-window.__t={EXIF,buildXlsx,zip,montarEnd,GPS,DB,get fotos(){return fotos},get imoveis(){return imoveis}};
+window.__t={importar,lerXlsx,lerCsv,EXIF,buildXlsx,zip,montarEnd,GPS,DB,get fotos(){return fotos},get imoveis(){return imoveis}};
 (async()=>{try{await carregar()}catch(e){console.error(e);toast("Não consegui abrir os dados do aparelho")}
   preencherSelects();const s=lsGet("imovel");if(s&&imoveis.some(i=>i.id===s))$("selImovel").value=s;render();gpsUI();resolverPendentes(false)})();
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(e=>console.warn(e)));

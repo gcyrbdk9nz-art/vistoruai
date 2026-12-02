@@ -1,5 +1,5 @@
 // VistorUAI — funciona sem internet. Aumente VERSION a cada versão nova.
-const VERSION = "vistoria-v1";
+const VERSION = "vistoria-v2-importar";
 const CORE = [
   "./", "index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
