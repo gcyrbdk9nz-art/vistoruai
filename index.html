@@ -468,7 +468,7 @@ function listarImv(){const q=norm($("buscaImv").value).split(/\s+/).filter(Boole
   const termos=(im&&$("buscaImv").value===rotulo(im))?[]:q;
   achados=imoveis.filter(i=>{const t=norm([i.codigo,i.nome,i.endereco,i.obs].join(" "));return termos.every(w=>t.includes(w))});
   const mostra=achados.slice(0,60);cursor=-1;
-  ul.innerHTML=mostra.length?mostra.map((i,k)=>`<li role="option" id="op${k}" data-id="${esc(i.id)}" aria-selected="false"><b>${esc(rotulo(i))}</b>${i.endereco?`<span>${esc(i.endereco)}</span>`:""}</li>`).join("")+(achados.length>60?`<li class="vazio">+ ${achados.length-60} imóveis. Digite mais para filtrar.</li>`:"")
+  ul.innerHTML=mostra.length?mostra.map((i,k)=>`<li role="option" id="op${k}" data-id="${esc(i.id)}" aria-selected="false"><b>${esc(rotulo(i))}</b>${i.endereco&&i.endereco!==i.nome?`<span>${esc(i.endereco.startsWith(i.nome+", ")?i.endereco.slice(i.nome.length+2):i.endereco)}</span>`:""}</li>`).join("")+(achados.length>60?`<li class="vazio">+ ${achados.length-60} imóveis. Digite mais para filtrar.</li>`:"")
     :`<li class="vazio">${imoveis.length?"Nenhum imóvel encontrado.":"Nenhum imóvel cadastrado. Importe a lista ou toque em + Novo imóvel."}</li>`;
   ul.hidden=false;$("buscaImv").setAttribute("aria-expanded","true")}
 function fecharLista(){$("listaImv").hidden=true;$("buscaImv").setAttribute("aria-expanded","false")}
@@ -638,7 +638,7 @@ function lerCsv(txt){txt=txt.replace(/^\uFEFF/,"");const l1=txt.split(/\r?\n/)[0
     if(q){if(ch==='"'){if(txt[i+1]==='"'){cel+='"';i++}else q=false}else cel+=ch}
     else if(ch==='"')q=true;else if(ch===sep){row.push(cel);cel=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&txt[i+1]==="\n")i++;row.push(cel);rows.push(row);row=[];cel=""}else cel+=ch}
   if(cel||row.length){row.push(cel);rows.push(row)}return rows}
-const ALIAS={codigo:["codigo","cod","cod.","id","matricula","codigo do imovel","cod imovel","numero do imovel","n do imovel","registro"],
+const ALIAS={codigo:["inscricao","n de inscricao","no de inscricao","numero de inscricao","inscricao cadastral","n inscricao","codigo","cod","cod.","id","matricula","codigo do imovel","cod imovel","numero do imovel","n do imovel","registro"],
   nome:["nome","nome do imovel","imovel","descricao","denominacao","nome/descricao","descricao do imovel","identificacao"],
   endereco:["endereco","logradouro","rua","endereco completo","localizacao"],bairro:["bairro"],cidade:["cidade","municipio"],uf:["uf","estado"],
   obs:["observacao","observacoes","obs","obs."],lat:["latitude","lat"],lon:["longitude","lon","lng","long"]};
@@ -652,14 +652,14 @@ async function importar(file){const msg=$("impMsg");msg.hidden=true;
     let hi=-1,m=null;for(let i=0;i<Math.min(10,rows.length);i++){const mm=mapear(rows[i]);if(mm.codigo!=null||mm.nome!=null){hi=i;m=mm;break}}
     if(hi<0)throw new Error("Não achei a linha de títulos. A planilha precisa de uma coluna “Código” ou “Nome do imóvel”.");
     let novos=0,atual_=0,ign=0;const g=(r,k)=>m[k]!=null?String(r[m[k]]??"").trim():"";
-    const porCod=new Map(imoveis.filter(i=>i.codigo).map(i=>[norm(i.codigo),i])),porNome=new Map(imoveis.map(i=>[norm(i.nome),i]));
+    const chave=(c,n)=>norm(c)+"|"+norm(n),porCod=new Map(imoveis.filter(i=>i.codigo).map(i=>[chave(i.codigo,i.nome),i])),porNome=new Map(imoveis.map(i=>[norm(i.nome),i]));
     for(const r of rows.slice(hi+1)){let cod=g(r,"codigo"),nome=g(r,"nome");if(/^\d+\.0$/.test(cod))cod=cod.slice(0,-2);
-      if(!cod&&!nome){ign++;continue}if(/^exemplo: apague/i.test(g(r,"obs")))continue;if(!nome)nome=cod;
+      if(!nome)nome=g(r,"endereco");if(!cod&&!nome){ign++;continue}if(/^exemplo: apague/i.test(g(r,"obs")))continue;if(!nome)nome=cod;
       const cid=[g(r,"cidade"),g(r,"uf")].filter(Boolean).join("/");
       const end=[g(r,"endereco"),g(r,"bairro"),cid].filter(Boolean).join(", ");
       const lat=numBR(g(r,"lat")),lon=numBR(g(r,"lon"));
-      let im=(cod&&porCod.get(norm(cod)))||(!cod&&porNome.get(norm(nome)));
-      if(im){atual_++}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(norm(cod),im);porNome.set(norm(nome),im)}
+      let im=(cod&&porCod.get(chave(cod,nome)))||(!cod&&porNome.get(norm(nome)));
+      if(im){atual_++}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(chave(cod,nome),im);porNome.set(norm(nome),im)}
       im.codigo=cod;im.nome=nome;if(end)im.endereco=end;if(g(r,"obs"))im.obs=g(r,"obs");
       if(lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat||lon)){im.lat=lat;im.lon=lon}
       await DB.put("imoveis",im)}
