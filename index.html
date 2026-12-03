@@ -145,7 +145,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
         <select id="fUf" aria-label="Estado"><option value="">Todos os estados</option></select>
         <select id="fCid" aria-label="Cidade"><option value="">Todas as cidades</option></select>
       </div>
-      <div class="combo"><input id="buscaImv" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="listaImv" placeholder="Busque por nome, código ou endereço" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <div class="combo"><input id="buscaImv" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="listaImv" placeholder="Busque por inscrição ou endereço" autocomplete="off" spellcheck="false" enterkeyhint="search">
         <ul id="listaImv" role="listbox" hidden></ul></div>
       <select id="selImovel" hidden aria-hidden="true" tabindex="-1"><option value="">Selecione…</option></select></div>
     <div class="imv-box" id="imvBox" hidden><b id="imvNome"></b><span id="imvInfo"></span></div>
@@ -153,11 +153,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
       <button type="button" id="novoImovel">+ Novo imóvel</button>
       <button type="button" id="editImovel" disabled>Editar</button>
     </div>
-    <div class="row">
-      <label class="btn" for="impArq">Importar lista de imóveis<input id="impArq" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
-    </div>
-    <p class="note">Planilha Excel (.xlsx) ou .csv com uma coluna <b>Nome do imóvel</b>, um imóvel por linha. Endereço e localização vêm das fotos. <button type="button" class="link" id="modelo">Baixar modelo</button></p>
-    <div id="impMsg" class="alert" hidden></div>
+    <p class="note">Não achou o imóvel na lista? Digite na busca e toque em <b>Cadastrar</b>, ou use <b>+ Novo imóvel</b>.</p>
   </section>
 
   <section class="card" id="cardFoto">
@@ -211,12 +207,12 @@ dialog form{display:flex;flex-direction:column;gap:12px}
 <dialog id="dlgImovel">
   <form method="dialog" id="formImovel">
     <h2 style="margin:0" id="dlgImovelT">Novo imóvel</h2>
-    <div class="grid2">
-      <div class="f"><label for="iCod">Código</label><input id="iCod" placeholder="Ex.: IMV-012" autocomplete="off"></div>
-      <div class="f"><label for="iNome">Nome / descrição</label><input id="iNome" required placeholder="Ex.: Terreno Bairro Ferroviários" autocomplete="off"></div>
+    <div class="f"><label for="iCod">Nº de inscrição</label><input id="iCod" placeholder="Ex.: 01.03.002.0320.001 (se tiver)" autocomplete="off" inputmode="text"></div>
+    <div class="f"><label for="iEnd">Endereço</label><input id="iEnd" required placeholder="Ex.: R. Pará, 120" autocomplete="off"></div>
+    <div class="grid2" style="grid-template-columns:3fr 1fr">
+      <div class="f"><label for="iCid">Cidade</label><input id="iCid" list="listaCid" placeholder="Ex.: Ipatinga" autocomplete="off"><datalist id="listaCid"></datalist></div>
+      <div class="f"><label for="iUf">UF</label><input id="iUf" maxlength="2" placeholder="MG" autocomplete="off" style="text-transform:uppercase"></div>
     </div>
-    <div class="f"><label for="iEnd">Endereço ou referência</label><input id="iEnd" placeholder="Se deixar vazio, vem da 1ª foto" autocomplete="off"></div>
-    <div class="f"><label for="iObs">Observação</label><input id="iObs" autocomplete="off"></div>
     <p class="note" id="iLoc"></p>
     <div id="iErr" class="alert err" hidden></div>
     <div class="row"><button type="button" id="iCancel">Cancelar</button><button type="submit" class="primary" id="iSalvar">Salvar imóvel</button></div>
@@ -475,7 +471,8 @@ function listarImv(){const q=norm($("buscaImv").value).split(/\s+/).filter(Boole
   achados=imoveis.filter(i=>{if(fu&&i.uf!==fu)return false;if(fc&&i.cidade!==fc)return false;const t=norm([i.codigo,i.nome,i.endereco,i.obs].join(" "));return termos.every(w=>t.includes(w))});
   const mostra=achados.slice(0,60);cursor=-1;
   ul.innerHTML=mostra.length?mostra.map((i,k)=>`<li role="option" id="op${k}" data-id="${esc(i.id)}" aria-selected="false"><b>${esc(rotulo(i))}</b>${i.endereco&&i.endereco!==i.nome?`<span>${esc(i.endereco.startsWith(i.nome+", ")?i.endereco.slice(i.nome.length+2):i.endereco)}</span>`:""}</li>`).join("")+(achados.length>60?`<li class="vazio">+ ${achados.length-60} imóveis. Digite mais para filtrar.</li>`:"")
-    :`<li class="vazio">${imoveis.length?"Nenhum imóvel encontrado.":"Nenhum imóvel cadastrado. Importe a lista ou toque em + Novo imóvel."}</li>`;
+    :`<li class="vazio">Nenhum imóvel encontrado.</li>`;
+  const txt=$("buscaImv").value.trim();if(txt&&!(im&&txt===rotulo(im)))ul.innerHTML+=`<li data-novo="1" role="option" aria-selected="false"><b>+ Cadastrar “${esc(txt)}”</b><span>Salvar como imóvel novo</span></li>`;
   ul.hidden=false;$("buscaImv").setAttribute("aria-expanded","true")}
 /* Filtros de estado e cidade, montados a partir dos imóveis cadastrados */
 function montarFiltros(){const fu=$("fUf"),fc=$("fCid"),vu=fu.value||lsGet("fUf")||"",vc=fc.value||lsGet("fCid")||"";
@@ -492,27 +489,37 @@ $("buscaImv").addEventListener("input",listarImv);
 $("buscaImv").addEventListener("keydown",e=>{const lis=[...$("listaImv").querySelectorAll("li[data-id]")];
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!lis.length)return;cursor=(cursor+(e.key==="ArrowDown"?1:-1)+lis.length)%lis.length;
     lis.forEach((l,k)=>l.setAttribute("aria-selected",String(k===cursor)));lis[cursor].scrollIntoView({block:"nearest"});$("buscaImv").setAttribute("aria-activedescendant",lis[cursor].id)}
-  else if(e.key==="Enter"){e.preventDefault();const l=lis[cursor>=0?cursor:0];if(l){selecionar(l.dataset.id);fecharLista();$("buscaImv").blur()}}
+  else if(e.key==="Enter"){e.preventDefault();const l=lis[cursor>=0?cursor:0];if(!l&&$("listaImv").querySelector("li[data-novo]")){cadastrarDaBusca();return}if(l){selecionar(l.dataset.id);fecharLista();$("buscaImv").blur()}}
   else if(e.key==="Escape"){fecharLista()}});
-$("listaImv").addEventListener("pointerdown",e=>{const l=e.target.closest("li[data-id]");if(!l)return;e.preventDefault();selecionar(l.dataset.id);fecharLista();$("buscaImv").blur()});
+function cadastrarDaBusca(){const t=$("buscaImv").value.trim();fecharLista();$("buscaImv").blur();
+  const pareceCod=/^[\d.\-\/ ]{5,}$/.test(t);abrirImovel(null,pareceCod?{cod:t}:{end:t})}
+$("listaImv").addEventListener("pointerdown",e=>{if(e.target.closest("li[data-novo]")){e.preventDefault();cadastrarDaBusca();return}const l=e.target.closest("li[data-id]");if(!l)return;e.preventDefault();selecionar(l.dataset.id);fecharLista();$("buscaImv").blur()});
 $("buscaImv").addEventListener("blur",()=>setTimeout(()=>{fecharLista();const im=atual();$("buscaImv").value=im?rotulo(im):""},150));
 let editando=null;
-function abrirImovel(im){editando=im||null;$("dlgImovelT").textContent=im?"Editar imóvel":"Novo imóvel";
-  $("iCod").value=im?.codigo||"";$("iNome").value=im?.nome||"";$("iEnd").value=im?.endereco||"";$("iObs").value=im?.obs||"";
+function abrirImovel(im,pre){editando=im||null;$("dlgImovelT").textContent=im?"Editar imóvel":"Novo imóvel";pre=pre||{};
+  $("iCod").value=im?.codigo||pre.cod||"";$("iEnd").value=im?(im.nome!==im.codigo?im.nome:""):(pre.end||"");$("iCid").value=im?.cidade||pre.cid||$("fCid").value||"";$("iUf").value=im?.uf||pre.uf||$("fUf").value||"";
+  $("listaCid").innerHTML=[...new Set(imoveis.map(i=>i.cidade).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join("");
   $("iLoc").textContent=im&&im.lat!=null?`Localização de referência: ${fmtC(im.lat)}, ${fmtC(im.lon)} (da 1ª foto). Serve para o app sugerir este imóvel quando você estiver perto.`:"A localização de referência do imóvel é pega da 1ª foto.";
-  $("iErr").hidden=true;$("iApagar").hidden=!im;$("dlgImovel").showModal()}
+  $("iErr").hidden=true;$("iApagar").hidden=!im;$("dlgImovel").showModal();setTimeout(()=>($("iCod").value?$("iEnd"):$("iEnd").value?$("iCod"):$("iEnd")).focus(),50)}
 $("novoImovel").onclick=()=>abrirImovel(null);
 $("editImovel").onclick=()=>abrirImovel(atual());
 $("iCancel").onclick=()=>$("dlgImovel").close();
 $("formImovel").addEventListener("submit",async e=>{e.preventDefault();
-  const cod=$("iCod").value.trim(),nome=$("iNome").value.trim();
-  if(!nome){$("iErr").textContent="Dê um nome ao imóvel.";$("iErr").hidden=false;return}
-  if(cod&&imoveis.some(i=>i!==editando&&(i.codigo||"").toLowerCase()===cod.toLowerCase())){$("iErr").textContent="Já existe um imóvel com esse código.";$("iErr").hidden=false;return}
-  const im=editando||{id:uid(),criado:new Date().toISOString(),lat:null,lon:null};
-  Object.assign(im,{codigo:cod,nome,endereco:$("iEnd").value.trim(),obs:$("iObs").value.trim()});
-  await DB.put("imoveis",im);if(!editando)imoveis.push(im);await carregar();
-  if(editando){for(const f of fotos.filter(f=>f.imovelId===im.id))await recarimbar(f)}
-  $("dlgImovel").close();preencherSelects();selecionar(im.id);render();toast(editando?"Imóvel atualizado":"Imóvel criado")});
+  const cod=limpaCod($("iCod").value),end=limpaTxt($("iEnd").value),cid=limpaTxt($("iCid").value).toUpperCase(),uf=limpaTxt($("iUf").value).toUpperCase().slice(0,2);
+  if(!end&&!cod){$("iErr").textContent="Digite o endereço ou o nº de inscrição.";$("iErr").hidden=false;return}
+  // Já existe? mesma inscrição, ou (sem inscrição) mesmo endereço e cidade
+  const dup=imoveis.find(i=>i!==editando&&((cod&&norm(i.codigo)===norm(cod)&&norm(i.cidade)===norm(cid))||(!cod&&!i.codigo&&end&&norm(i.nome)===norm(end)&&norm(i.cidade)===norm(cid))));
+  if(dup&&!confirm(`Já existe um imóvel com essas informações:\n${rotulo(dup)}${dup.cidade?` (${dup.cidade}${dup.uf?"/"+dup.uf:""})`:""}\n\nConfirmar e substituir pelo que você digitou?`))return;
+  let im=editando;
+  if(dup&&!editando)im=dup;            // novo igual a um existente: atualiza o existente (mantém as fotos dele)
+  else if(dup&&editando){              // editou e ficou igual a outro: apaga o outro e passa as fotos dele para este
+    for(const f of fotos.filter(f=>f.imovelId===dup.id)){f.imovelId=editando.id;await DB.put("fotos",f)}
+    await DB.del("imoveis",dup.id)}
+  im=im||{id:uid(),criado:new Date().toISOString(),lat:null,lon:null,obs:""};
+  Object.assign(im,{codigo:cod,nome:end||cod,cidade:cid,uf,endereco:[end,[cid,uf].filter(Boolean).join("/")].filter(Boolean).join(", ")});
+  await DB.put("imoveis",im);await carregar();
+  for(const f of fotos.filter(f=>f.imovelId===im.id))await recarimbar(f);
+  $("dlgImovel").close();preencherSelects();selecionar(im.id);render();toast(dup?"Imóvel substituído":editando?"Imóvel atualizado":"Imóvel cadastrado")});
 $("iApagar").onclick=async()=>{const im=editando;if(!im)return;const fs=fotos.filter(f=>f.imovelId===im.id);
   if(!confirm(`Apagar ${rotulo(im)}${fs.length?` e ${fs.length} foto(s)`:""}? Não dá para desfazer.`))return;
   for(const f of fs){await DB.del("fotos",f.id);await DB.delBlob(f.id);await DB.delBlob(f.id+"o")}
@@ -703,7 +710,6 @@ async function importarLinhas(rows,semRender){
 async function carregarBase(){try{const r=await fetch("imoveis-base.json",{cache:"no-cache"});if(!r.ok)return;const j=await r.json();
   if(!j||!Array.isArray(j.linhas)||lsGet("baseVer")===j.versao)return;
   const res=await importarLinhas([j.colunas,...j.linhas]);lsSet("baseVer",j.versao);if(res.novos)toast(`${res.novos} imóveis da lista carregados`)}catch(e){console.warn("base",e)}}
-$("impArq").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)importar(f)});
 function xlsxSimples(nome,linhas,larg){const NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"',R='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const rows=linhas.map((l,r)=>`<row r="${r+1}">${l.map((v,c)=>v===""?"":`<c r="${colL(c)}${r+1}" t="inlineStr"${r?"":' s="1"'}><is><t xml:space="preserve">${xesc(v)}</t></is></c>`).join("")}</row>`).join("");
   return zip([["[Content_Types].xml",R+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
@@ -713,7 +719,6 @@ function xlsxSimples(nome,linhas,larg){const NS='xmlns="http://schemas.openxmlfo
     ["xl/styles.xml",R+`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ["xl/worksheets/sheet1.xml",R+`<worksheet ${NS}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larg.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`]
   ].map(([name,t])=>({name,data:enc.encode(t)})))}
-$("modelo").onclick=()=>salvarArquivo("Modelo-imoveis-VistorUAI.xlsx",xlsxSimples("Imoveis",[["Nome do imóvel"],["Terreno Bairro Ferroviários"],["Casa Rua das Flores"]],[40]));
 
 /* ---------- Instalação ---------- */
 (function(){const inst=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if(inst||lsGet("installOk"))return;
