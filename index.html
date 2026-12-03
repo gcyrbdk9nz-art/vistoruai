@@ -90,6 +90,7 @@ select option{background:var(--paper-solid)}
 .thumbs button{padding:0;min-height:0;border-radius:12px;overflow:hidden;aspect-ratio:1;border:1px solid var(--line);background:#000}
 .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
 .thumbs .pend{position:absolute;right:4px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--warn);border:2px solid #000}
+.filtros-imv{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-bottom:4px}
 .combo{position:relative}
 .combo input{scroll-margin-top:12px}
 .combo ul{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:25;list-style:none;margin:0;padding:6px;max-height:320px;overflow:auto;background:var(--paper-solid);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.5)}
@@ -140,6 +141,10 @@ dialog form{display:flex;flex-direction:column;gap:12px}
     <h2><span class="step">1</span> Imóvel</h2>
     <div id="sugestao" class="alert ok sug" hidden><span id="sugTxt"></span><button type="button" id="sugBtn">Usar</button></div>
     <div class="f"><label for="buscaImv">Imóvel vistoriado <span id="nImv" style="text-transform:none;letter-spacing:0;font-weight:600"></span></label>
+      <div class="filtros-imv" id="filtrosImv" hidden>
+        <select id="fUf" aria-label="Estado"><option value="">Todos os estados</option></select>
+        <select id="fCid" aria-label="Cidade"><option value="">Todas as cidades</option></select>
+      </div>
       <div class="combo"><input id="buscaImv" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="listaImv" placeholder="Busque por nome, código ou endereço" autocomplete="off" spellcheck="false" enterkeyhint="search">
         <ul id="listaImv" role="listbox" hidden></ul></div>
       <select id="selImovel" hidden aria-hidden="true" tabindex="-1"><option value="">Selecione…</option></select></div>
@@ -447,7 +452,7 @@ $("pendBtn").onclick=()=>resolverPendentes(true);
 window.addEventListener("online",()=>resolverPendentes(false));
 
 /* ---------- Imóveis ---------- */
-function preencherSelects(){const s=$("selImovel"),v=s.value,fl=$("filtro"),fv=fl.value;
+function preencherSelects(){montarFiltros();const s=$("selImovel"),v=s.value,fl=$("filtro"),fv=fl.value;
   s.innerHTML='<option value="">Selecione…</option>'+imoveis.map(i=>`<option value="${esc(i.id)}">${esc(rotulo(i))}</option>`).join("");
   s.value=imoveis.some(i=>i.id===v)?v:"";
   const com=imoveis.filter(i=>fotos.some(f=>f.imovelId===i.id));
@@ -466,11 +471,21 @@ const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLo
 let achados=[],cursor=-1;
 function listarImv(){const q=norm($("buscaImv").value).split(/\s+/).filter(Boolean),ul=$("listaImv");const im=atual();
   const termos=(im&&$("buscaImv").value===rotulo(im))?[]:q;
-  achados=imoveis.filter(i=>{const t=norm([i.codigo,i.nome,i.endereco,i.obs].join(" "));return termos.every(w=>t.includes(w))});
+  const fu=$("fUf").value,fc=$("fCid").value;
+  achados=imoveis.filter(i=>{if(fu&&i.uf!==fu)return false;if(fc&&i.cidade!==fc)return false;const t=norm([i.codigo,i.nome,i.endereco,i.obs].join(" "));return termos.every(w=>t.includes(w))});
   const mostra=achados.slice(0,60);cursor=-1;
   ul.innerHTML=mostra.length?mostra.map((i,k)=>`<li role="option" id="op${k}" data-id="${esc(i.id)}" aria-selected="false"><b>${esc(rotulo(i))}</b>${i.endereco&&i.endereco!==i.nome?`<span>${esc(i.endereco.startsWith(i.nome+", ")?i.endereco.slice(i.nome.length+2):i.endereco)}</span>`:""}</li>`).join("")+(achados.length>60?`<li class="vazio">+ ${achados.length-60} imóveis. Digite mais para filtrar.</li>`:"")
     :`<li class="vazio">${imoveis.length?"Nenhum imóvel encontrado.":"Nenhum imóvel cadastrado. Importe a lista ou toque em + Novo imóvel."}</li>`;
   ul.hidden=false;$("buscaImv").setAttribute("aria-expanded","true")}
+/* Filtros de estado e cidade, montados a partir dos imóveis cadastrados */
+function montarFiltros(){const fu=$("fUf"),fc=$("fCid"),vu=fu.value||lsGet("fUf")||"",vc=fc.value||lsGet("fCid")||"";
+  const ufs=[...new Set(imoveis.map(i=>i.uf).filter(Boolean))].sort();
+  $("filtrosImv").hidden=!imoveis.some(i=>i.cidade);
+  fu.innerHTML='<option value="">Todos os estados</option>'+ufs.map(u=>`<option>${esc(u)}</option>`).join("");fu.value=ufs.includes(vu)?vu:"";
+  const cids=[...new Set(imoveis.filter(i=>!fu.value||i.uf===fu.value).map(i=>i.cidade).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  fc.innerHTML='<option value="">Todas as cidades</option>'+cids.map(c=>{const n=imoveis.filter(i=>i.cidade===c&&(!fu.value||i.uf===fu.value)).length;return `<option value="${esc(c)}">${esc(c)} (${n})</option>`}).join("");fc.value=cids.includes(vc)?vc:""}
+$("fUf").onchange=()=>{lsSet("fUf",$("fUf").value);$("fCid").value="";lsSet("fCid","");montarFiltros();$("buscaImv").focus();listarImv()};
+$("fCid").onchange=()=>{lsSet("fCid",$("fCid").value);$("buscaImv").focus();listarImv()};
 function fecharLista(){$("listaImv").hidden=true;$("buscaImv").setAttribute("aria-expanded","false")}
 $("buscaImv").addEventListener("focus",()=>{$("buscaImv").select();listarImv();setTimeout(()=>$("buscaImv").scrollIntoView({block:"start",behavior:"smooth"}),50)});
 $("buscaImv").addEventListener("input",listarImv);
@@ -648,25 +663,31 @@ async function importar(file){const msg=$("impMsg");msg.hidden=true;
   try{let rows;
     if(/\.csv$/i.test(file.name)||file.type==="text/csv"){const b=await file.arrayBuffer();let t=new TextDecoder("utf-8").decode(b);if(t.includes("\uFFFD"))t=new TextDecoder("windows-1252").decode(b);rows=lerCsv(t)}
     else rows=await lerXlsx(await file.arrayBuffer());
+    const r=await importarLinhas(rows);
+    msg.className="alert ok";msg.textContent=`Lista importada: ${r.novos} imóve${r.novos===1?"l novo":"is novos"}${r.atual?`, ${r.atual} atualizado${r.atual===1?"":"s"}`:""}${r.ign?`, ${r.ign} linha${r.ign===1?"":"s"} sem código e sem nome ignorada${r.ign===1?"":"s"}`:""}. Agora é só buscar o imóvel no campo acima.`;msg.hidden=false;
+    toast("Lista de imóveis importada")}
+  catch(e){console.error(e);msg.className="alert err";msg.textContent=(e&&e.message&&!/^(zip|compressão)$/.test(e.message)?e.message:"Não consegui ler este arquivo.")+" Use .xlsx ou .csv, ou baixe o modelo.";msg.hidden=false}}
+async function importarLinhas(rows){
     rows=rows.filter(r=>r.some(c=>String(c).trim()));
     let hi=-1,m=null;for(let i=0;i<Math.min(10,rows.length);i++){const mm=mapear(rows[i]);if(mm.codigo!=null||mm.nome!=null){hi=i;m=mm;break}}
     if(hi<0)throw new Error("Não achei a linha de títulos. A planilha precisa de uma coluna “Código” ou “Nome do imóvel”.");
     let novos=0,atual_=0,ign=0;const g=(r,k)=>m[k]!=null?String(r[m[k]]??"").trim():"";
-    const chave=(c,n)=>norm(c)+"|"+norm(n),porCod=new Map(imoveis.filter(i=>i.codigo).map(i=>[chave(i.codigo,i.nome),i])),porNome=new Map(imoveis.map(i=>[norm(i.nome),i]));
+    const chave=(c,n)=>norm(c)+"|"+norm(n),porCod=new Map(imoveis.filter(i=>i.codigo).map(i=>[chave(i.codigo,i.nome)+"|"+norm(i.cidade),i])),porNome=new Map(imoveis.filter(i=>!i.codigo).map(i=>[norm(i.nome)+"|"+norm(i.cidade),i]));
     for(const r of rows.slice(hi+1)){let cod=g(r,"codigo"),nome=g(r,"nome");if(/^\d+\.0$/.test(cod))cod=cod.slice(0,-2);
       if(!nome)nome=g(r,"endereco");if(!cod&&!nome){ign++;continue}if(/^exemplo: apague/i.test(g(r,"obs")))continue;if(!nome)nome=cod;
       const cid=[g(r,"cidade"),g(r,"uf")].filter(Boolean).join("/");
       const end=[g(r,"endereco"),g(r,"bairro"),cid].filter(Boolean).join(", ");
       const lat=numBR(g(r,"lat")),lon=numBR(g(r,"lon"));
-      let im=(cod&&porCod.get(chave(cod,nome)))||(!cod&&porNome.get(norm(nome)));
-      if(im){atual_++}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(chave(cod,nome),im);porNome.set(norm(nome),im)}
-      im.codigo=cod;im.nome=nome;if(end)im.endereco=end;if(g(r,"obs"))im.obs=g(r,"obs");
+      let im=(cod&&porCod.get(chave(cod,nome)+"|"+norm(g(r,"cidade"))))||(!cod&&porNome.get(norm(nome)+"|"+norm(g(r,"cidade"))));
+      if(im){atual_++}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(chave(cod,nome)+"|"+norm(g(r,"cidade")),im);else porNome.set(norm(nome)+"|"+norm(g(r,"cidade")),im)}
+      im.codigo=cod;im.nome=nome;if(end)im.endereco=end;if(g(r,"cidade"))im.cidade=g(r,"cidade").toUpperCase();if(g(r,"uf"))im.uf=g(r,"uf").toUpperCase();if(g(r,"obs"))im.obs=g(r,"obs");
       if(lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat||lon)){im.lat=lat;im.lon=lon}
       await DB.put("imoveis",im)}
-    await carregar();render();
-    msg.className="alert ok";msg.textContent=`Lista importada: ${novos} imóve${novos===1?"l novo":"is novos"}${atual_?`, ${atual_} atualizado${atual_===1?"":"s"}`:""}${ign?`, ${ign} linha${ign===1?"":"s"} sem código e sem nome ignorada${ign===1?"":"s"}`:""}. Agora é só buscar o imóvel no campo acima.`;msg.hidden=false;
-    toast("Lista de imóveis importada")}
-  catch(e){console.error(e);msg.className="alert err";msg.textContent=(e&&e.message&&!/^(zip|compressão)$/.test(e.message)?e.message:"Não consegui ler este arquivo.")+" Use .xlsx ou .csv, ou baixe o modelo.";msg.hidden=false}}
+    await carregar();render();return{novos,atual:atual_,ign}}
+/* Lista de imóveis que vem junto com o app (arquivo imoveis-base.json, se existir) */
+async function carregarBase(){try{const r=await fetch("imoveis-base.json",{cache:"no-cache"});if(!r.ok)return;const j=await r.json();
+  if(!j||!Array.isArray(j.linhas)||lsGet("baseVer")===j.versao)return;
+  const res=await importarLinhas([j.colunas,...j.linhas]);lsSet("baseVer",j.versao);if(res.novos)toast(`${res.novos} imóveis da lista carregados`)}catch(e){console.warn("base",e)}}
 $("impArq").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)importar(f)});
 function xlsxSimples(nome,linhas,larg){const NS='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"',R='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const rows=linhas.map((l,r)=>`<row r="${r+1}">${l.map((v,c)=>v===""?"":`<c r="${colL(c)}${r+1}" t="inlineStr"${r?"":' s="1"'}><is><t xml:space="preserve">${xesc(v)}</t></is></c>`).join("")}</row>`).join("");
@@ -687,7 +708,7 @@ $("modelo").onclick=()=>salvarArquivo("Modelo-imoveis-VistorUAI.xlsx",xlsxSimple
 
 window.__t={importar,lerXlsx,lerCsv,EXIF,buildXlsx,zip,montarEnd,GPS,DB,get fotos(){return fotos},get imoveis(){return imoveis}};
 (async()=>{try{await carregar()}catch(e){console.error(e);toast("Não consegui abrir os dados do aparelho")}
-  preencherSelects();const s=lsGet("imovel");if(s&&imoveis.some(i=>i.id===s))$("selImovel").value=s;render();gpsUI();resolverPendentes(false)})();
+  preencherSelects();const s=lsGet("imovel");if(s&&imoveis.some(i=>i.id===s))$("selImovel").value=s;render();gpsUI();resolverPendentes(false);carregarBase()})();
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(e=>console.warn(e)));
 </script>
 </body></html>
