@@ -467,7 +467,7 @@ function imovelUI(){const im=atual(),ok=!!im;$("nImv").textContent=imoveis.lengt
     $("imvInfo").textContent=[im.endereco||"Endereço vem da 1ª foto",`${n} foto${n===1?"":"s"}`].join(" · ")}
   sugerir()}
 /* Busca do imóvel: digita parte do nome, código, endereço ou cidade */
-const norm=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const norm=t=>String(t||"").replace(/\s+/g," ").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 let achados=[],cursor=-1;
 function listarImv(){const q=norm($("buscaImv").value).split(/\s+/).filter(Boolean),ul=$("listaImv");const im=atual();
   const termos=(im&&$("buscaImv").value===rotulo(im))?[]:q;
@@ -635,18 +635,21 @@ async function unzipArq(buf){const u=new Uint8Array(buf),dv=new DataView(buf);le
 const xml=t=>new DOMParser().parseFromString(t,"application/xml");
 const colIdx=r=>{let n=0;for(const ch of r.replace(/\d+$/,""))n=n*26+ch.charCodeAt(0)-64;return n-1};
 async function lerXlsx(buf){const z=await unzipArq(buf);
-  let alvo="xl/worksheets/sheet1.xml";
-  try{const wb=xml(await z.ler("xl/workbook.xml")),rels=xml(await z.ler("xl/_rels/workbook.xml.rels"));const sh=wb.getElementsByTagName("sheet")[0];
-    const rid=sh&&(sh.getAttribute("r:id")||sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id"));
-    for(const r of rels.getElementsByTagName("Relationship"))if(r.getAttribute("Id")===rid){let t=r.getAttribute("Target");t=t.startsWith("/")?t.slice(1):"xl/"+t;if(z.nomes.includes(t))alvo=t}}catch(e){}
   const ss=[];const sst=await z.ler("xl/sharedStrings.xml");if(sst)for(const si of xml(sst).getElementsByTagName("si"))ss.push([...si.getElementsByTagName("t")].map(t=>t.textContent).join(""));
-  const sheet=await z.ler(alvo);if(!sheet)throw new Error("Planilha vazia");const rows=[];
-  for(const row of xml(sheet).getElementsByTagName("row")){const linha=[];
-    for(const c of row.getElementsByTagName("c")){const t=c.getAttribute("t"),v=c.getElementsByTagName("v")[0];let val="";
-      if(t==="s")val=ss[+(v&&v.textContent)]??"";else if(t==="inlineStr")val=[...c.getElementsByTagName("t")].map(x=>x.textContent).join("");else val=v?v.textContent:"";
-      linha[c.getAttribute("r")?colIdx(c.getAttribute("r")):linha.length]=val}
-    rows.push([...linha].map(x=>x??""))}
-  return rows}
+  let alvos=[];
+  try{const wb=xml(await z.ler("xl/workbook.xml")),rels=xml(await z.ler("xl/_rels/workbook.xml.rels"));const mapa={};
+    for(const r of rels.getElementsByTagName("Relationship")){let t=r.getAttribute("Target");t=t.startsWith("/")?t.slice(1):"xl/"+t;mapa[r.getAttribute("Id")]=t}
+    for(const sh of wb.getElementsByTagName("sheet")){const rid=sh.getAttribute("r:id")||sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id");if(mapa[rid]&&z.nomes.includes(mapa[rid]))alvos.push(mapa[rid])}}catch(e){}
+  if(!alvos.length)alvos=z.nomes.filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
+  const abas=[];
+  for(const alvo of alvos){const sheet=await z.ler(alvo);if(!sheet)continue;const rows=[];
+    for(const row of xml(sheet).getElementsByTagName("row")){const linha=[];
+      for(const c of row.getElementsByTagName("c")){const t=c.getAttribute("t"),v=c.getElementsByTagName("v")[0];let val="";
+        if(t==="s")val=ss[+(v&&v.textContent)]??"";else if(t==="inlineStr")val=[...c.getElementsByTagName("t")].map(x=>x.textContent).join("");else val=v?v.textContent:"";
+        linha[c.getAttribute("r")?colIdx(c.getAttribute("r")):linha.length]=val}
+      rows.push([...linha].map(x=>x??""))}
+    abas.push(rows)}
+  return abas}
 function lerCsv(txt){txt=txt.replace(/^\uFEFF/,"");const l1=txt.split(/\r?\n/)[0]||"";const sep=[";","\t",","].sort((a,b)=>l1.split(b).length-l1.split(a).length)[0];
   const rows=[];let row=[],cel="",q=false;
   for(let i=0;i<txt.length;i++){const ch=txt[i];
@@ -654,36 +657,48 @@ function lerCsv(txt){txt=txt.replace(/^\uFEFF/,"");const l1=txt.split(/\r?\n/)[0
     else if(ch==='"')q=true;else if(ch===sep){row.push(cel);cel=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&txt[i+1]==="\n")i++;row.push(cel);rows.push(row);row=[];cel=""}else cel+=ch}
   if(cel||row.length){row.push(cel);rows.push(row)}return rows}
 const ALIAS={codigo:["inscricao","n de inscricao","no de inscricao","numero de inscricao","inscricao cadastral","n inscricao","codigo","cod","cod.","id","matricula","codigo do imovel","cod imovel","numero do imovel","n do imovel","registro"],
-  nome:["nome","nome do imovel","imovel","descricao","denominacao","nome/descricao","descricao do imovel","identificacao"],
+  nome:["nome","nome do imovel","imovel","denominacao","identificacao"],cidadeuf:["cidade-uf","cidade/uf","cidade - uf","cidade uf","municipio-uf","municipio/uf"],
   endereco:["endereco","logradouro","rua","endereco completo","localizacao"],bairro:["bairro"],cidade:["cidade","municipio"],uf:["uf","estado"],
   obs:["observacao","observacoes","obs","obs."],lat:["latitude","lat"],lon:["longitude","lon","lng","long"]};
-function mapear(cab){const m={};cab.forEach((h,i)=>{const n=norm(h).replace(/[º°ª]/g,"").replace(/\s+/g," ").trim();for(const k in ALIAS)if(m[k]==null&&ALIAS[k].includes(n))m[k]=i});return m}
+function mapear(cab){const m={},pri={};cab.forEach((h,i)=>{const n=norm(h).replace(/[º°ª]/g,"").replace(/\s+/g," ").trim();for(const k in ALIAS){const p=ALIAS[k].indexOf(n);if(p>=0&&(pri[k]==null||p<pri[k])){m[k]=i;pri[k]=p}}});return m}
 const numBR=v=>{const t=String(v||"").trim().replace(/\s/g,"");if(!t)return null;const n=+(t.includes(",")?t.replace(/\./g,"").replace(",","."):t);return isFinite(n)?n:null};
 async function importar(file){const msg=$("impMsg");msg.hidden=true;
   try{let rows;
     if(/\.csv$/i.test(file.name)||file.type==="text/csv"){const b=await file.arrayBuffer();let t=new TextDecoder("utf-8").decode(b);if(t.includes("\uFFFD"))t=new TextDecoder("windows-1252").decode(b);rows=lerCsv(t)}
-    else rows=await lerXlsx(await file.arrayBuffer());
-    const r=await importarLinhas(rows);
+    else rows=null;
+    const abas=rows?[rows]:await lerXlsx(await file.arrayBuffer());
+    const r={novos:0,atual:0,ign:0};let ok=0;
+    for(const a of abas){if(!acharCab(a))continue;ok++;const x=await importarLinhas(a,true);r.novos+=x.novos;r.atual+=x.atual;r.ign+=x.ign}
+    if(!ok)throw new Error("Não achei a linha de títulos. A planilha precisa de uma coluna “Nº de inscrição”, “Nome do imóvel” ou “Endereço”.");
+    await carregar();render();
     msg.className="alert ok";msg.textContent=`Lista importada: ${r.novos} imóve${r.novos===1?"l novo":"is novos"}${r.atual?`, ${r.atual} atualizado${r.atual===1?"":"s"}`:""}${r.ign?`, ${r.ign} linha${r.ign===1?"":"s"} sem código e sem nome ignorada${r.ign===1?"":"s"}`:""}. Agora é só buscar o imóvel no campo acima.`;msg.hidden=false;
     toast("Lista de imóveis importada")}
   catch(e){console.error(e);msg.className="alert err";msg.textContent=(e&&e.message&&!/^(zip|compressão)$/.test(e.message)?e.message:"Não consegui ler este arquivo.")+" Use .xlsx ou .csv, ou baixe o modelo.";msg.hidden=false}}
-async function importarLinhas(rows){
-    rows=rows.filter(r=>r.some(c=>String(c).trim()));
-    let hi=-1,m=null;for(let i=0;i<Math.min(10,rows.length);i++){const mm=mapear(rows[i]);if(mm.codigo!=null||mm.nome!=null){hi=i;m=mm;break}}
-    if(hi<0)throw new Error("Não achei a linha de títulos. A planilha precisa de uma coluna “Código” ou “Nome do imóvel”.");
-    let novos=0,atual_=0,ign=0;const g=(r,k)=>m[k]!=null?String(r[m[k]]??"").trim():"";
+function acharCab(rows){rows=rows.filter(r=>r.some(c=>String(c).trim()));for(let i=0;i<Math.min(10,rows.length);i++){const m=mapear(rows[i]);if(m.codigo!=null||m.nome!=null||m.endereco!=null)return{hi:i,m,rows}}return null}
+const limpaTxt=v=>{const t=String(v??"").replace(/\s*\n\s*/g," / ").replace(/\s+/g," ").trim();return /^[-–.\s]*$/.test(t)?"":t};
+function limpaCod(v){let c=limpaTxt(v).replace(/^-+|-+$/g,"").trim();
+  if(/^(0|n\/?a|-)$/i.test(c))return"";if(/^\d+\.0$/.test(c))c=c.slice(0,-2);
+  if(/\d{2,8}\.?\d{0,3}\.?\d{0,3}\/\d{4}-\d{2}$/.test(c))return""; // CNPJ não é inscrição
+  if(/^\d(\.\d+)?e\+\d+$/i.test(c))c=BigInt(Math.round(+c)).toString();return c}
+async function importarLinhas(rows,semRender){
+    const cab=acharCab(rows);if(!cab)throw new Error("Não achei a linha de títulos. A planilha precisa de uma coluna “Nº de inscrição”, “Nome do imóvel” ou “Endereço”.");
+    const hi=cab.hi,m=cab.m;rows=cab.rows;
+    let novos=0,atual_=0,ign=0;const g0=(r,k)=>m[k]!=null?limpaTxt(r[m[k]]):"";
+    const g=(r,k)=>{if((k==="cidade"||k==="uf")&&m.cidade==null&&m.cidadeuf!=null){const cu=g0(r,"cidadeuf"),x=cu.match(/^(.*?)\s*-\s*([A-Za-z]{2})$/);return k==="cidade"?(x?x[1]:cu):(x?x[2]:g0(r,"uf"))}return g0(r,k)};
+    const temCidade=m.cidade!=null||m.cidadeuf!=null;
     const chave=(c,n)=>norm(c)+"|"+norm(n),porCod=new Map(imoveis.filter(i=>i.codigo).map(i=>[chave(i.codigo,i.nome)+"|"+norm(i.cidade),i])),porNome=new Map(imoveis.filter(i=>!i.codigo).map(i=>[norm(i.nome)+"|"+norm(i.cidade),i]));
-    for(const r of rows.slice(hi+1)){let cod=g(r,"codigo"),nome=g(r,"nome");if(/^\d+\.0$/.test(cod))cod=cod.slice(0,-2);
-      if(!nome)nome=g(r,"endereco");if(!cod&&!nome){ign++;continue}if(/^exemplo: apague/i.test(g(r,"obs")))continue;if(!nome)nome=cod;
+    const porCodCid=new Map();for(const i of imoveis)if(i.codigo){const k=norm(i.codigo)+"|"+norm(i.cidade);porCodCid.set(k,[...(porCodCid.get(k)||[]),i])}
+    for(const r of rows.slice(hi+1)){let cod=limpaCod(m.codigo!=null?r[m.codigo]:""),nome=g(r,"nome");if(temCidade&&!cod&&!g(r,"cidade")){ign++;continue}
+      if(!nome)nome=g(r,"endereco");if(!cod&&!nome){ign++;continue}if(!nome)nome=cod;
       const cid=[g(r,"cidade"),g(r,"uf")].filter(Boolean).join("/");
-      const end=[g(r,"endereco"),g(r,"bairro"),cid].filter(Boolean).join(", ");
-      const lat=numBR(g(r,"lat")),lon=numBR(g(r,"lon"));
-      let im=(cod&&porCod.get(chave(cod,nome)+"|"+norm(g(r,"cidade"))))||(!cod&&porNome.get(norm(nome)+"|"+norm(g(r,"cidade"))));
-      if(im){atual_++}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(chave(cod,nome)+"|"+norm(g(r,"cidade")),im);else porNome.set(norm(nome)+"|"+norm(g(r,"cidade")),im)}
-      im.codigo=cod;im.nome=nome;if(end)im.endereco=end;if(g(r,"cidade"))im.cidade=g(r,"cidade").toUpperCase();if(g(r,"uf"))im.uf=g(r,"uf").toUpperCase();if(g(r,"obs"))im.obs=g(r,"obs");
-      if(lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat||lon)){im.lat=lat;im.lon=lon}
+      const end=[g(r,"endereco"),cid].filter(Boolean).join(", ");
+      const kc=norm(cod)+"|"+norm(g(r,"cidade")),lst=cod?(porCodCid.get(kc)||[]):[];
+      let im=(cod&&(porCod.get(chave(cod,nome)+"|"+norm(g(r,"cidade")))||(lst.length===1?lst[0]:null)))||(!cod&&porNome.get(norm(nome)+"|"+norm(g(r,"cidade"))));
+      if(im){atual_++;const ant=chave(im.codigo,im.nome)+"|"+norm(im.cidade);if(porCod.get(ant)===im)porCod.delete(ant)}else{im={id:uid(),criado:new Date().toISOString(),lat:null,lon:null,endereco:"",obs:""};novos++;imoveis.push(im);if(cod)porCod.set(chave(cod,nome)+"|"+norm(g(r,"cidade")),im);else porNome.set(norm(nome)+"|"+norm(g(r,"cidade")),im)}
+      if(cod)porCod.set(chave(cod,nome)+"|"+norm(g(r,"cidade")),im);
+      im.codigo=cod;im.nome=nome;if(end)im.endereco=end;if(g(r,"cidade"))im.cidade=g(r,"cidade").toUpperCase();if(g(r,"uf"))im.uf=g(r,"uf").toUpperCase();
       await DB.put("imoveis",im)}
-    await carregar();render();return{novos,atual:atual_,ign}}
+    if(!semRender){await carregar();render()}return{novos,atual:atual_,ign}}
 /* Lista de imóveis que vem junto com o app (arquivo imoveis-base.json, se existir) */
 async function carregarBase(){try{const r=await fetch("imoveis-base.json",{cache:"no-cache"});if(!r.ok)return;const j=await r.json();
   if(!j||!Array.isArray(j.linhas)||lsGet("baseVer")===j.versao)return;

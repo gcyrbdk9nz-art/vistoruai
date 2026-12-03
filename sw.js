@@ -1,5 +1,5 @@
 // VistorUAI — funciona sem internet. Aumente VERSION a cada versão nova.
-const VERSION = "vistoria-v5-lista-embutida";
+const VERSION = "vistoria-v6-atualizar-lista";
 const CORE = [
   "./", "index.html", "manifest.webmanifest", "imoveis-base.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
