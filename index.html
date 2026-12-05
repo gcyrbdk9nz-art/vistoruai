@@ -690,7 +690,7 @@ $("mailGo").onclick=()=>{if(!envio)return;const e=envio;
   if(e.para.length&&navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(e.para.join(", ")).catch(()=>{});
   const pronto=()=>{$("mailBox").hidden=true;$("mailFeito").hidden=false};
   if(navigator.canShare&&navigator.canShare({files:e.files})){
-    navigator.share({files:e.files,title:e.assunto,text:e.texto}).then(pronto).catch(err=>{if(!err||err.name!=="AbortError"){console.warn(err);showDl("Não consegui abrir o compartilhamento. Use “Planilha + fotos” ou filtre por imóvel.",true)}});return}
+    navigator.share({files:e.files,title:e.assunto,text:e.assunto+"\n\n"+e.texto /* Outlook usa a 1ª linha do texto como assunto */}).then(pronto).catch(err=>{if(!err||err.name!=="AbortError"){console.warn(err);showDl("Não consegui abrir o compartilhamento. Use “Planilha + fotos” ou filtre por imóvel.",true)}});return}
   // computador: baixa o .zip (planilha + fotos) e abre o e-mail com Para, assunto e texto
   (async()=>{const fs=[{name:"Vistorias.xlsx",data:new Uint8Array(await e.files[0].arrayBuffer())}];
     for(const z of e.zipFs)fs.push({name:z.name,data:new Uint8Array(await z.bl.arrayBuffer())});
