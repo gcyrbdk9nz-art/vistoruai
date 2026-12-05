@@ -4,7 +4,6 @@
   "description": "Fotos de vistoria com endereço, coordenadas e data gravados na própria imagem.",
   "lang": "pt-BR",
   "id": "./",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
