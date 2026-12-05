@@ -1,5 +1,5 @@
 // VistorUAI — funciona sem internet. Aumente VERSION a cada versão nova.
-const VERSION = "vistoria-v9-email-grava";
+const VERSION = "vistoria-v10-link-uma-vez";
 const CORE = [
   "./", "index.html", "manifest.webmanifest", "imoveis-base.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
