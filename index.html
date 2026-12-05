@@ -89,6 +89,9 @@ select option{background:var(--paper-solid)}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
 .thumbs button{padding:0;min-height:0;border-radius:12px;overflow:hidden;aspect-ratio:1;border:1px solid var(--line);background:#000}
 .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs .env{position:absolute;left:4px;bottom:4px;width:18px;height:18px;border-radius:50%;background:var(--accent,#22e08a);color:#000;font:800 11px/18px var(--f);text-align:center;font-style:normal;border:2px solid #000}
+.mail-cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.03)}
+@media (max-width:420px){.mail-cfg{grid-template-columns:1fr}}
 .thumbs .pend{position:absolute;right:4px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--warn);border:2px solid #000}
 .filtros-imv{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-bottom:4px}
 .combo{position:relative}
@@ -177,8 +180,22 @@ dialog form{display:flex;flex-direction:column;gap:12px}
     <div class="f" id="filtroBox" hidden><label for="filtro">Mostrar</label><select id="filtro"><option value="">Todos os imóveis</option></select></div>
     <div class="grupos" id="grupos"></div>
     <div class="empty-state" id="vazio">Nenhuma foto ainda.</div>
+    <div class="mail-cfg">
+      <div class="f"><label for="m-nome">Seu nome</label><input id="m-nome" data-m="nome" autocomplete="name" placeholder="Nome no e-mail"></div>
+      <div class="f"><label for="m-email">E-mail para onde enviar</label><input id="m-email" data-m="email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nome@empresa.com.br"></div>
+      <p class="note" style="margin:0;grid-column:1/-1">Fica salvo só neste aparelho. Separe vários e-mails com vírgula.</p>
+    </div>
+    <button class="primary" type="button" id="mail" disabled>Enviar por e-mail</button>
+    <div id="mailBox" class="alert" hidden>
+      <div id="mailTxt" style="margin-bottom:10px"></div>
+      <div class="row"><button type="button" class="primary" id="mailGo">Abrir o e-mail</button><button type="button" id="mailCancel">Cancelar</button></div>
+    </div>
+    <div id="mailFeito" class="alert" hidden>
+      <div style="margin-bottom:10px">Enviou? Marque estas fotos como enviadas (aparece um ✓ nelas).</div>
+      <div class="row"><button type="button" class="primary" id="mailMarcar">Marcar como enviadas</button><button type="button" id="mailNao">Agora não</button></div>
+    </div>
     <div class="row">
-      <button class="primary" type="button" id="xlsx" disabled>Baixar planilha (.xlsx)</button>
+      <button type="button" id="xlsx" disabled>Baixar planilha (.xlsx)</button>
       <button type="button" id="zip" disabled>Planilha + fotos (.zip)</button>
     </div>
     <div id="dlMsg" class="alert" hidden></div>
@@ -538,12 +555,13 @@ async function render(){preencherSelects();imovelUI();
   const pend=fotos.filter(f=>f.endStatus==="pendente").length;$("pendBox").hidden=!pend;
   $("pendTxt").textContent=`${pend} foto${pend===1?"":"s"} sem nome de rua (estava sem internet).`;
   $("filtroBox").hidden=imoveis.filter(i=>fotos.some(f=>f.imovelId===i.id)).length<2;
-  const vis=visiveis();$("vazio").hidden=!!vis.length;$("xlsx").disabled=$("zip").disabled=!vis.length;$("tabXlsx").disabled=!fotos.length;
+  const vis=visiveis();$("vazio").hidden=!!vis.length;$("xlsx").disabled=$("zip").disabled=$("mail").disabled=!vis.length;
+  $("mail").textContent=vis.length&&vis.length<fotos.length?`Enviar por e-mail (${vis.length})`:"Enviar por e-mail";$("tabXlsx").disabled=!fotos.length;
   const ids=[...new Set(vis.map(f=>f.imovelId))];
   const html=ids.map(id=>{const im=imoveis.find(i=>i.id===id),fs=vis.filter(f=>f.imovelId===id);
     const ult=fs[fs.length-1];
     return `<div class="grupo"><div class="gh"><b>${esc(rotulo(im)||"Imóvel apagado")}</b><span>${fs.length} foto${fs.length===1?"":"s"} · ${esc(fmtDH(ult.ts).slice(0,10))}</span></div>
-      <div class="thumbs">${fs.map(f=>`<button type="button" data-foto="${esc(f.id)}" aria-label="Foto de ${esc(fmtDH(f.ts))}"><img data-t="${esc(f.id)}" alt="">${f.endStatus==="pendente"?'<i class="pend" title="Endereço pendente"></i>':""}</button>`).join("")}</div></div>`}).join("");
+      <div class="thumbs">${fs.map(f=>`<button type="button" data-foto="${esc(f.id)}" aria-label="Foto de ${esc(fmtDH(f.ts))}"><img data-t="${esc(f.id)}" alt="">${f.endStatus==="pendente"?'<i class="pend" title="Endereço pendente"></i>':""}${f.enviadaEm?'<i class="env" title="Enviada por e-mail">✓</i>':""}</button>`).join("")}</div></div>`}).join("");
   $("grupos").innerHTML=html;
   for(const img of $("grupos").querySelectorAll("img[data-t]"))thumb(img.dataset.t).then(u=>{if(u)img.src=u});
 }
@@ -629,6 +647,65 @@ $("zip").onclick=async()=>{$("dlMsg").hidden=true;const l=visiveis(),b=$("zip"),
     await salvarArquivo(nomeArq(l,"zip"),zip(files));if(falhou)showDl(`${falhou} foto(s) não puderam ser incluídas.`)}
   catch(e){console.error(e);showDl("Não consegui gerar o .zip. Com muitas fotos, filtre por imóvel e baixe em partes.",true)}
   finally{b.textContent=old;b.disabled=false}};
+
+/* ---------- Enviar por e-mail ----------
+   iPhone: a folha de compartilhar leva a planilha e as fotos como anexo, mas a web não consegue preencher o "Para".
+   Por isso o endereço salvo é copiado e a pessoa só cola. (mailto: preenche o "Para", mas não leva anexo.)
+   Nome e e-mail ficam só neste aparelho (localStorage "envio"); nada disso vai no código. */
+const envCfg=()=>{try{return JSON.parse(lsGet("envio")||"{}")||{}}catch(e){return {}}};
+const envSalvar=o=>lsSet("envio",JSON.stringify(o));
+const EMAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const emails=()=>String(envCfg().email||"").split(/[,;\s]+/).filter(e=>EMAIL_RE.test(e));
+for(const el of document.querySelectorAll("[data-m]")){el.value=envCfg()[el.dataset.m]||"";
+  el.addEventListener("change",()=>{const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)})}
+let envio=null;
+$("mail").onclick=async()=>{
+  $("dlMsg").hidden=true;$("mailFeito").hidden=true;const l=visiveis();if(!l.length)return;
+  for(const el of document.querySelectorAll("[data-m]")){const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)}
+  const b=$("mail"),old=b.textContent;b.disabled=true;b.textContent="Preparando anexos…";
+  try{const nm=nomes(l),files=[new File([buildXlsx(l)],nomeArq(l,"xlsx"),{type:MIME.xlsx})],zipFs=[];let falhou=0;
+    for(const f of l){try{const bl=await DB.getBlob(f.id);if(!bl)throw 0;const n=nm.get(f.id);zipFs.push({name:n,data:null,bl});
+      files.push(new File([bl],n.split("/").pop(),{type:"image/jpeg"}))}catch(e){falhou++}}
+    const ims=[...new Set(l.map(f=>f.imovelId))].map(id=>rotulo(imoveis.find(i=>i.id===id))||"Imóvel apagado");
+    const ds=l.map(f=>new Date(f.ts)).sort((a,b)=>a-b),dia=d=>fmtDH(d).slice(0,10),de=dia(ds[0]),ate=dia(ds[ds.length-1]);
+    const periodo=de===ate?de:`${de} a ${ate}`,nome=envCfg().nome||"",nf=files.length-1;
+    const assunto=`Vistoria ${ims.length===1?ims[0]:ims.length+" imóveis"} - ${periodo}${nome?" - "+nome:""}`;
+    const texto=`Olá,\n\nSegue a vistoria de ${periodo}: ${nf} ${nf===1?"foto":"fotos"} de ${ims.length} ${ims.length===1?"imóvel":"imóveis"} (${ims.slice(0,5).join("; ")}${ims.length>5?"; …":""}).\nEm anexo, a planilha com endereço, coordenadas e link do mapa${nf?" e as fotos carimbadas":""}.\n\n${nome}`.trim();
+    envio={l,files,zipFs,assunto,texto,para:emails()};
+    $("mailTxt").innerHTML="";const t=document.createElement("div");
+    t.append(`Pronto: planilha${nf?` + ${nf} ${nf===1?"foto":"fotos"}`:""}. `);
+    if(envio.para.length){const bb=document.createElement("b");bb.textContent=envio.para.join(", ");t.append("Ao abrir o e-mail, o endereço ",bb," já estará copiado: toque no campo ");const pp=document.createElement("b");pp.textContent="Para";t.append(pp," e em ");const cc=document.createElement("b");cc.textContent="Colar";t.append(cc,".")}
+    else t.append("Dica: preencha o e-mail de destino acima para ele ficar copiado na hora de enviar.");
+    if(nf>30)t.append(" São muitas fotos: se o e-mail não aceitar, filtre por imóvel e envie em partes.");
+    if(falhou)t.append(` ${falhou} foto(s) não puderam ser incluídas.`);
+    $("mailTxt").append(t);$("mailBox").hidden=false;$("mailBox").scrollIntoView({block:"center"});
+  }catch(e){console.error(e);showDl("Não consegui preparar o e-mail.",true)}
+  finally{b.textContent=old;b.disabled=false}};
+$("mailCancel").onclick=()=>{$("mailBox").hidden=true;envio=null};
+$("mailGo").onclick=()=>{if(!envio)return;const e=envio;
+  // tudo no mesmo toque: copiar o endereço e abrir a folha de compartilhar
+  if(e.para.length&&navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(e.para.join(", ")).catch(()=>{});
+  const pronto=()=>{$("mailBox").hidden=true;$("mailFeito").hidden=false};
+  if(navigator.canShare&&navigator.canShare({files:e.files})){
+    navigator.share({files:e.files,title:e.assunto,text:e.texto}).then(pronto).catch(err=>{if(!err||err.name!=="AbortError"){console.warn(err);showDl("Não consegui abrir o compartilhamento. Use “Planilha + fotos” ou filtre por imóvel.",true)}});return}
+  // computador: baixa o .zip (planilha + fotos) e abre o e-mail com Para, assunto e texto
+  (async()=>{const fs=[{name:"Vistorias.xlsx",data:new Uint8Array(await e.files[0].arrayBuffer())}];
+    for(const z of e.zipFs)fs.push({name:z.name,data:new Uint8Array(await z.bl.arrayBuffer())});
+    await salvarArquivo(nomeArq(e.l,"zip"),zip(fs));
+    location.href=`mailto:${encodeURIComponent(e.para.join(","))}?subject=${encodeURIComponent(e.assunto)}&body=${encodeURIComponent(e.texto+"\n\n(Anexe o arquivo baixado.)")}`;pronto()})()};
+$("mailMarcar").onclick=async()=>{const l=envio&&envio.l||[],ts=new Date().toISOString();for(const f of l){try{f.enviadaEm=ts;await DB.put("fotos",f)}catch(e){}}
+  $("mailFeito").hidden=true;envio=null;render();toast(`${l.length} foto(s) marcada(s) como enviada(s)`)};
+$("mailNao").onclick=()=>{$("mailFeito").hidden=true;envio=null};
+/* Link de configuração: ?nome=...&email=... salva neste aparelho. O manifest não tem start_url: instalado pela
+   Tela de Início a partir do link, o app abre já com os dados (no iPhone o app instalado tem armazenamento próprio). */
+(function(){try{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.replace(/^#/,""));
+  const o=envCfg();let mud=false;
+  for(const k of ["nome","email"]){const v=(q.get(k)||h.get(k)||"").trim();if(!v)continue;
+    if(k==="email"&&!v.split(/[,;\s]+/).filter(Boolean).every(e=>EMAIL_RE.test(e)))continue;
+    if(o[k]!==v){o[k]=v;mud=true}}
+  if(mud){envSalvar(o);for(const el of document.querySelectorAll("[data-m]"))el.value=o[el.dataset.m]||"";
+    setTimeout(()=>toast(o.nome?`Olá, ${o.nome.split(" ")[0]}! Dados de envio salvos.`:"E-mail de envio salvo neste celular"),600)}
+}catch(e){}})();
 
 /* ---------- Importar lista de imóveis (.xlsx ou .csv, lido no próprio celular) ---------- */
 async function unzipArq(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error("zip");
