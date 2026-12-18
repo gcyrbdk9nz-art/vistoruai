@@ -249,6 +249,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
   </div>
 </dialog>
 
+<script src="qualidade.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -449,7 +450,9 @@ async function apagarFoto(id){await DB.del("fotos",id);await DB.delBlob(id);awai
 /* Ligar o GPS assim que a pessoa toca em tirar foto: quando a câmera fecha, a posição já está pronta */
 for(const id of ["camBtn","galBtn","fab"]) $(id).addEventListener("pointerdown",()=>GPS.ligar());
 document.querySelectorAll('label[for="cam"]').forEach(l=>l.addEventListener("pointerdown",()=>GPS.ligar()));
-$("cam").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f)await processar(f,false)});
+$("cam").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;
+  if(window.QualFoto&&!(await QualFoto.checar(f,{refazer:()=>$("cam").click()})))return;
+  await processar(f,false)});
 $("gal").addEventListener("change",async e=>{const fs=[...(e.target.files||[])];e.target.value="";for(const f of fs)await processar(f,true)});
 
 /* Endereços pendentes: busca sozinho quando a internet volta */
