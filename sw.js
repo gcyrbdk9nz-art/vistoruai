@@ -1,7 +1,7 @@
 // VistorUAI — funciona sem internet. Aumente VERSION a cada versão nova.
-const VERSION = "vistoria-v12-copiar";
+const VERSION = "vistoria-v13-camera";
 const CORE = [
-  "./", "index.html", "manifest.webmanifest", "imoveis-base.json",
+  "./", "index.html", "manifest.webmanifest", "qualidade.js", "imoveis-base.json",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "fonts/plus-jakarta-sans-latin-400-normal.woff2", "fonts/plus-jakarta-sans-latin-600-normal.woff2",
   "fonts/plus-jakarta-sans-latin-700-normal.woff2", "fonts/plus-jakarta-sans-latin-800-normal.woff2"
