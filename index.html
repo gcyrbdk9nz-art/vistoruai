@@ -203,13 +203,18 @@ dialog form{display:flex;flex-direction:column;gap:12px}
   </section>
 
   <details>
+    <summary>Backup: guardar ou restaurar minhas fotos</summary>
+    <div id="backup"></div>
+  </details>
+
+  <details>
     <summary>Como funciona e limites desta versão</summary>
     <ul>
       <li>Ao tocar em <b>Tirar foto</b>, o app liga o GPS do celular. A posição é gravada junto da foto (no carimbo e nos dados internos do arquivo, que o Google Earth, o Windows e o Google Fotos leem).</li>
       <li>O nome da rua vem do OpenStreetMap, que recebe só as coordenadas (nenhuma foto ou nome). Sem internet, a foto é salva com as coordenadas e o endereço é preenchido sozinho quando a internet voltar.</li>
       <li>A precisão do GPS do celular fica entre 5 e 20 m ao ar livre e piora dentro de prédios. O carimbo mostra a precisão (±m).</li>
       <li>Fotos da galeria: o iPhone costuma apagar a localização da foto ao enviar para um site. Nesse caso o app usa a posição atual e avisa no carimbo (“GPS no envio”).</li>
-      <li>Fotos e dados ficam só neste aparelho. Baixe o .zip com frequência: se apagar os dados do navegador ou trocar de celular, eles se perdem.</li>
+      <li>Fotos e dados ficam só neste aparelho. Se apagar os dados do navegador ou trocar de celular, eles se perdem: faça um <b>backup</b> de tempos em tempos (logo acima).</li>
       <li>iPhone: abra no Safari → Compartilhar → <b>Adicionar à Tela de Início</b>. Android: Chrome → ⋮ → <b>Instalar app</b>.</li>
     </ul>
   </details>
@@ -250,6 +255,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
 </dialog>
 
 <script src="qualidade.js"></script>
+<script src="backup.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -823,6 +829,13 @@ function xlsxSimples(nome,linhas,larg){const NS='xmlns="http://schemas.openxmlfo
 window.__t={importar,lerXlsx,lerCsv,EXIF,buildXlsx,zip,montarEnd,GPS,DB,get fotos(){return fotos},get imoveis(){return imoveis}};
 (async()=>{try{await carregar()}catch(e){console.error(e);toast("Não consegui abrir os dados do aparelho")}
   preencherSelects();const s=lsGet("imovel");if(s&&imoveis.some(i=>i.id===s))$("selImovel").value=s;render();gpsUI();resolverPendentes(false);carregarBase()})();
+/* Backup completo (backup.js) */
+Backup.montar({onde:"backup",app:"VistorUAI",banco:"uai-vistoria",tabelas:["imoveis","fotos","blobs"],fotos:"blobs",ajustes:["envio"],
+  contar:[["fotos",["foto","fotos"]],["imoveis",["imóvel da lista","imóveis da lista"]]],
+  // a lista de imóveis tem código interno diferente em cada celular: o mesmo imóvel não entra duas vezes e a foto aponta para o que já está aqui
+  async mesmoRegistro(falta,todos){const ch=i=>[i.codigo,i.nome,i.cidade].map(norm).join("|"),aqui=new Map((await todos("imoveis")).map(i=>[ch(i),i.id])),troca=new Map();
+    falta.imoveis=falta.imoveis.filter(([,i])=>{const id=aqui.get(ch(i));if(id)troca.set(i.id,id);return !id});
+    for(const [,f] of falta.fotos)if(troca.has(f.imovelId))f.imovelId=troca.get(f.imovelId)}});
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(e=>console.warn(e)));
 </script>
 </body></html>
